@@ -1,0 +1,64 @@
+# harness-managed: pages-deploy v1
+# Этот файл создан harness (core/deploy/scaffold.py) и будет перезаписан
+# следующим scaffold. Правьте шаблон в core, а не этот файл.
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-deploy-main
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run build
+      - name: Check production bundle
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html not found"; exit 1; }
+          if grep -q "/src/main.tsx" dist/index.html; then
+            echo "::error::production bundle still references /src/main.tsx - deploy dist, not source"
+            exit 1
+          fi
+          if ! grep -q "/harness-console/" dist/index.html; then
+            echo "::error::production bundle does not use the Pages base path /harness-console/ - set base in the Vite config"
+            exit 1
+          fi
+      - uses: actions/configure-pages@v5
+        with:
+          # Создаёт сайт, если его нет (GITHUB_TOKEN с pages: write здесь
+          # справляется — сайт появился после первого прогона, run 47555813657).
+          # Source на Actions (build_type=workflow) этим шагом НЕ переключить:
+          # у configure-pages@v5 нет такого параметра, а PUT /pages от
+          # GITHUB_TOKEN даёт 403 (run 47558712228). App installation-токен
+          # обновляет /pages только для сайтов, созданных самим App (sandbox);
+          # для сайта, созданного GITHUB_TOKEN, App тоже 403 (run 47560168121).
+          # Поэтому build_type=workflow для нового target — разовый шаг
+          # оператора (PAT), дальше manage / settings держит его сам.
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
