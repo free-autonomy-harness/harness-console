@@ -87,7 +87,8 @@ label {
 }
 
 input,
-textarea {
+textarea,
+select {
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -232,6 +233,7 @@ textarea {
 }
 
 .dashboard-intro,
+.repository-card,
 .recent-card,
 .project-card,
 .local-chronicle {
@@ -279,10 +281,98 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.repository-card,
 .recent-card,
 .project-card,
 .local-chronicle {
   padding: 1rem 1.2rem;
+}
+
+.repository-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.repository-intro {
+  margin: 0.35rem 0 1rem;
+  opacity: 0.75;
+}
+
+.repository-form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.repository-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr);
+  gap: 0.75rem;
+}
+
+.repository-form label {
+  min-width: 0;
+  margin: 0;
+}
+
+.repository-form .btn {
+  justify-self: start;
+}
+
+.field-hint,
+.field-error {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+}
+
+.field-hint {
+  opacity: 0.65;
+}
+
+.field-error,
+.repository-error {
+  color: #b62324;
+}
+
+.repository-error,
+.repository-success {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.repository-error {
+  border: 1px solid #d92d20;
+}
+
+.repository-error p,
+.repository-success p {
+  margin: 0.25rem 0 0;
+}
+
+.repository-success {
+  border: 1px solid #48a078;
+  background: rgba(72, 160, 120, 0.08);
+}
+
+.repository-success > p:first-child {
+  margin-top: 0;
+}
+
+.repository-links {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+
+.repository-status {
+  margin: 0.75rem 0 0;
+}
+
+.repository-status-note {
+  font-size: 0.85rem;
+  opacity: 0.75;
 }
 
 .section-heading,
@@ -478,6 +568,7 @@ textarea {
 
 @media (max-width: 50rem) {
   .recent-list,
+  .repository-form-grid,
   .projects-grid {
     grid-template-columns: minmax(0, 1fr);
   }

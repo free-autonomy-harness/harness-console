@@ -5,8 +5,8 @@ import type { AuthResult, OAuthAppConfig, OAuthError, Session } from './types';
 
 export const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 export const GITHUB_USER_API_URL = 'https://api.github.com/user';
-/** Минимальный scope: только публичный профиль, без доступа к репозиториям. */
-export const OAUTH_SCOPE = 'read:user';
+/** Профиль и создание задач в публичном harness-core; private repo access не запрашивается. */
+export const OAUTH_SCOPE = 'read:user public_repo';
 
 /** Ключ одноразового state в sessionStorage. */
 export const PENDING_STATE_KEY = 'oauth:pending-state';

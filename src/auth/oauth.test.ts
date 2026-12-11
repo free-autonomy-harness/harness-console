@@ -54,7 +54,7 @@ describe('buildAuthorizeUrl', () => {
     expect(url.searchParams.get('client_id')).toBe('client-123');
     expect(url.searchParams.get('redirect_uri')).toBe(redirectUri);
     expect(url.searchParams.get('state')).toBe('state-xyz');
-    expect(url.searchParams.get('scope')).toBe('read:user');
+    expect(url.searchParams.get('scope')).toBe('read:user public_repo');
     expect(buildAuthorizeUrl(config, 's', redirectUri).toLowerCase()).not.toContain('secret');
   });
 });
@@ -90,7 +90,7 @@ describe('startLogin', () => {
     expect(url.searchParams.get('client_id')).toBe('client-123');
     expect(url.searchParams.get('state')).toBe(state);
     expect(url.searchParams.get('redirect_uri')).toBe(redirectUri);
-    expect(url.searchParams.get('scope')).toBe('read:user');
+    expect(url.searchParams.get('scope')).toBe('read:user public_repo');
   });
 });
 
