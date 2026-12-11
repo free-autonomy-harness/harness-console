@@ -48,6 +48,32 @@ https://free-autonomy-harness.github.io/harness-chronicle/.
 при ошибке API не удаляется автоматически. Live-ссылка показывается только если
 она действительно задана в target-манифесте.
 
+## Создание репозитория через задачу харнесу
+
+Кнопка «Создать репозиторий» на дашборде открывает форму: имя
+(`harness-<slug>`, только `a-z`, `0-9`, дефис и подчёркивание, не длиннее 100
+символов), target/template (`vite` или `leaf`) и короткое описание.
+
+По submit консоль создаёт **только issue** в `free-autonomy-harness/harness-core`
+OAuth-токеном текущей сессии (`POST /repos/free-autonomy-harness/harness-core/issues`)
+с детерминированным текстом `создай репо \`harness-<slug>\``, `template: …` и
+описанием. Прямого создания репозитория из браузера нет и не было; запуск
+выполняет существующий контур issue → triage → manage/repo-new. Issue создаётся
+без labels: GitHub может молча отбросить labels у пользователя без push-доступа,
+поэтому запуск возможен по тексту тела, а лейбл (если нужен) вешает on-open
+automation.
+
+После ответа консоль показывает ссылку на созданную issue, статус «отправлено
+харнесу» и отдельно вычисленную по имени ссылку на будущий репозиторий
+(`https://github.com/free-autonomy-harness/harness-<slug>`). Статус подтверждает
+только отправку: репозиторий ещё не создан. Ошибки GitHub (нет прав, дубликат
+имени, `HARNESS_AUTOCREATE_REPOS` выключен, clarify) показываются текстом из
+ответа, а не маскируются под успех; не-JSON и malformed 2xx-ответы тоже не
+считаются созданием issue.
+
+Полный цикл (живое создание репозитория харнесом и browser verify) — отдельная
+задача; здесь проверяется только постановка задачи харнесу.
+
 ## Вход через GitHub OAuth
 
 Вход без паролей: authorization code flow GitHub, без локальных аккаунтов.
@@ -58,7 +84,8 @@ https://free-autonomy-harness.github.io/harness-chronicle/.
 
 1. Страница входа сохраняет одноразовый `state` (sessionStorage) и
    перенаправляет на `https://github.com/login/oauth/authorize` с
-   `client_id`, `redirect_uri` и `scope=read:user`.
+   `client_id`, `redirect_uri` и `scope=read:user public_repo` (`public_repo` нужен
+   для создания issue в публичном harness-core).
 2. GitHub возвращает `?code=...&state=...` на адрес консоли (callback).
    Параметры сразу стираются из URL, `state` проверяется на совпадение и
    одноразовость.
@@ -76,7 +103,7 @@ https://free-autonomy-harness.github.io/harness-chronicle/.
    (для локальной разработки — `http://localhost:<port>/harness-console/`).
 3. Разверните exchange-прокси, держащий `GITHUB_CLIENT_SECRET` на сервере.
    Контракт: `POST <proxy>` с JSON `{"code": "...", "redirect_uri": "..."}`,
-   ответ — JSON `{"access_token": "...", "scope": "read:user"}` либо
+   ответ — JSON `{"access_token": "...", "scope": "read:user public_repo"}` либо
    `{"error": "...", "error_description": "..."}`. Прокси обязан проверять
    origin и одноразовость кода и не логировать коды и токены.
 4. На странице входа консоли введите `client_id` и URL прокси — значения
@@ -119,7 +146,9 @@ export default {
 
 ### Безопасность
 
-- Запрашивается минимальный scope `read:user`; доступ к репозиториям не нужен.
+- Запрашиваются минимальные scope `read:user public_repo`: профиль плюс
+  создание issue в публичном harness-core; доступ к приватным репозиториям не
+  запрашивается.
 - `client_secret` и другие секреты в клиентский бандл не встраиваются
   (проверка `no-client-secrets` в CI харнеса).
 - Access token сессии хранится в localStorage — компромисс полностью
@@ -137,5 +166,8 @@ export default {
 authorize URL без секретов, отказ при поддельном `state` и при
 `access_denied`, обмен кода через прокси (JSON и form-encoded), блокировку
 повторного использования `code`, создание сессии по профилю, изоляцию
-хроники между user id и права гостя. Сетевые вызовы в тестах замоканы:
+хроники между user id и права гостя, а также создание create_repo-задачи:
+валидацию имени/template/описания, детерминированный текст issue без labels,
+ошибки GitHub (403/422/duplicate/HARNESS_AUTOCREATE_REPOS/clarify) без ложного
+success, malformed 2xx и сетевые сбои. Сетевые вызовы в тестах замоканы:
 живой round-trip требует настроенного OAuth App и exchange-прокси (см. выше).

@@ -5,6 +5,7 @@ import { useChronicle } from '../chronicle/useChronicle';
 import type { DashboardProjectResult, DashboardTask } from '../dashboard';
 import { CHRONICLE_URL, latestCompletedTasks, repositoryUrl } from '../dashboard';
 import { loadDashboard } from '../githubDashboard';
+import { CreateRepositoryForm } from './CreateRepositoryForm';
 
 interface ConsolePageProps {
   session: Session;
@@ -79,7 +80,7 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
       <section className="dashboard" aria-labelledby="dashboard-title" aria-busy={dashboard === null}>
         <div className="dashboard-intro">
           <div>
-            <p className="eyebrow">GitHub · только чтение</p>
+            <p className="eyebrow">GitHub · OAuth-сессия</p>
             <h2 id="dashboard-title">Проекты и задачи FAH</h2>
             <p>Манифесты targets и задачи harness-core, загруженные через вашу OAuth-сессию.</p>
           </div>
@@ -87,6 +88,8 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
             Сайт хроники ↗
           </a>
         </div>
+
+        <CreateRepositoryForm accessToken={session.accessToken} />
 
         {loadError !== null && <p className="dashboard-error" role="alert">{loadError}</p>}
         {dashboard === null ? (
