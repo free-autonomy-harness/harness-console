@@ -15,10 +15,18 @@ npm test                # vitest run (однократный прогон)
 npm run test:coverage   # vitest run --coverage (провайдер @vitest/coverage-v8)
 npm run build           # production-сборка в dist/
 npm run preview         # vite preview (учитывает base path)
+npm run test:e2e        # Playwright-smoke против vite preview (base /harness-console/)
 ```
 
-Браузерный smoke против `vite preview` выполняется внешним verifier-ом
-харнеса (`@playwright/test` есть в devDependencies).
+Браузерный smoke (`app.browser.e2e.ts`, `@playwright/test` в devDependencies)
+проверяет: логин-страницу без ошибок консоли, отрисовку операторского блока
+при замоканном GitHub API (слоты «задан/не задан»), добавление ключа через
+sealed box без утечки значения в DOM/localStorage/audit-запрос, отказ при
+403 (без ложного успеха) и скрытие блока для не-оператора. GitHub API
+подменяется маршрутами Playwright, реальные записи не выполняются. Нужны
+браузер Playwright (или `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome`)
+и `npm run build`. Дополнительно внешний verifier харнеса выполняет свой
+browser smoke против деплоя.
 
 ## Live-дашборд FAH
 
@@ -212,5 +220,7 @@ authorize URL без секретов, отказ при поддельном `s
 success, malformed 2xx и сетевые сбои. Операторский блок ключей покрыт тестами:
 состояния слотов (задан/нет), маскирование, sealed-box roundtrip,
 add/rotate/rename/delete/HARNESS_KEY_SLOTS, 403 без ложного успеха и audit,
-частичный rename, audit-комментарий без значений. Сетевые вызовы в тестах замоканы:
+частичный rename, audit-комментарий без значений. Сквозной браузерный сценарий
+(логин → панель → sealed-box запись ключа → audit без значения; 403 без
+ложного успеха) покрыт `npm run test:e2e` с замоканным GitHub API. Сетевые вызовы в тестах замоканы:
 живой round-trip требует настроенного OAuth App и exchange-прокси (см. выше).
