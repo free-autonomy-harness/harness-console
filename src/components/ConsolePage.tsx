@@ -6,6 +6,7 @@ import type { DashboardProjectResult, DashboardTask } from '../dashboard';
 import { CHRONICLE_URL, latestCompletedTasks, repositoryUrl } from '../dashboard';
 import { loadDashboard } from '../githubDashboard';
 import { CreateRepositoryForm } from './CreateRepositoryForm';
+import { RunsSection } from './RunsSection';
 
 interface ConsolePageProps {
   session: Session;
@@ -142,6 +143,8 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
           </>
         )}
       </section>
+
+      <RunsSection session={session} />
 
       <section className="chronicle local-chronicle">
         <p className="eyebrow">Дополнительный локальный блок</p>
