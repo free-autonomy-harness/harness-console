@@ -6,6 +6,7 @@ import type { DashboardProjectResult, DashboardTask } from '../dashboard';
 import { CHRONICLE_URL, latestCompletedTasks, repositoryUrl } from '../dashboard';
 import { loadDashboard } from '../githubDashboard';
 import { CreateRepositoryForm } from './CreateRepositoryForm';
+import { KeyVaultPanel } from './KeyVaultPanel';
 
 interface ConsolePageProps {
   session: Session;
@@ -90,6 +91,8 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
         </div>
 
         <CreateRepositoryForm accessToken={session.accessToken} />
+
+        <KeyVaultPanel session={session} />
 
         {loadError !== null && <p className="dashboard-error" role="alert">{loadError}</p>}
         {dashboard === null ? (

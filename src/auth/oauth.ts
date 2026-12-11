@@ -8,6 +8,13 @@ export const GITHUB_USER_API_URL = 'https://api.github.com/user';
 /** Профиль и создание задач в публичном harness-core; private repo access не запрашивается. */
 export const OAUTH_SCOPE = 'read:user public_repo';
 
+/**
+ * Scope повторного входа оператора блока ключей: GitHub отвечает 403 на
+ * Actions secrets/variables API без классического scope `repo`, поэтому
+ * обычный вход его не запрашивает — только явное «войти с правами оператора».
+ */
+export const OPERATOR_OAUTH_SCOPE = `${OAUTH_SCOPE} repo`;
+
 /** Ключ одноразового state в sessionStorage. */
 export const PENDING_STATE_KEY = 'oauth:pending-state';
 
@@ -40,6 +47,8 @@ export interface GitHubProfile {
 export interface StartLoginOptions {
   store?: KVStore;
   redirectUri?: string;
+  /** Переопределение scope для повторного входа оператора. */
+  scope?: string;
 }
 
 export interface HandleCallbackOptions {
@@ -80,12 +89,13 @@ export function buildAuthorizeUrl(
   config: OAuthAppConfig,
   state: string,
   redirectUri: string,
+  scope: string = OAUTH_SCOPE,
 ): string {
   const url = new URL(GITHUB_AUTHORIZE_URL);
   url.searchParams.set('client_id', config.clientId);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('state', state);
-  url.searchParams.set('scope', OAUTH_SCOPE);
+  url.searchParams.set('scope', scope);
   return url.toString();
 }
 
@@ -121,7 +131,11 @@ export function startLogin(
   const redirectUri = options.redirectUri ?? callbackUrl();
   const state = randomState();
   savePendingState(store, state);
-  return { authorizeUrl: buildAuthorizeUrl(config, state, redirectUri), redirectUri, state };
+  return {
+    authorizeUrl: buildAuthorizeUrl(config, state, redirectUri, options.scope),
+    redirectUri,
+    state,
+  };
 }
 
 export function parseCallbackParams(search: string): CallbackParams {
