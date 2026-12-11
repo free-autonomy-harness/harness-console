@@ -20,13 +20,16 @@ npm run test:e2e        # Playwright-smoke против vite preview (base /harn
 
 Браузерный smoke (`app.browser.e2e.ts`, `@playwright/test` в devDependencies)
 проверяет: логин-страницу без ошибок консоли, отрисовку операторского блока
-при замоканном GitHub API (слоты «задан/не задан»), добавление ключа через
-sealed box без утечки значения в DOM/localStorage/audit-запрос, отказ при
-403 (без ложного успеха) и скрытие блока для не-оператора. GitHub API
-подменяется маршрутами Playwright, реальные записи не выполняются. Нужны
-браузер Playwright (или `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome`)
-и `npm run build`. Дополнительно внешний verifier харнеса выполняет свой
-browser smoke против деплоя.
+при замоканном GitHub API (слоты «задан/не задан»), полный цикл оператора —
+добавление, ротацию, переименование (PUT нового имени + DELETE старого),
+удаление и изменение количества слотов `HARNESS_KEY_SLOTS` — с перечитыванием
+статуса «задан/не задан» после каждой операции и без утечки значения ключа
+в DOM/localStorage/audit-запрос, отказ при 403 (без ложного успеха) и скрытие
+блока для не-оператора. GitHub API подменяется маршрутами Playwright, реальные
+записи не выполняются. Нужны браузер Playwright (или
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome`) и `npm run build`.
+Дополнительно внешний verifier харнеса выполняет свой browser smoke против
+деплоя.
 
 ## Live-дашборд FAH
 
@@ -221,6 +224,8 @@ success, malformed 2xx и сетевые сбои. Операторский бл
 состояния слотов (задан/нет), маскирование, sealed-box roundtrip,
 add/rotate/rename/delete/HARNESS_KEY_SLOTS, 403 без ложного успеха и audit,
 частичный rename, audit-комментарий без значений. Сквозной браузерный сценарий
-(логин → панель → sealed-box запись ключа → audit без значения; 403 без
-ложного успеха) покрыт `npm run test:e2e` с замоканным GitHub API. Сетевые вызовы в тестах замоканы:
+(логин → панель → полный цикл оператора: add/rotate/rename/delete/слоты с
+перечитыванием статуса «задан/не задан», sealed-box запись без утечки значения
+в DOM/localStorage/audit; 403 без ложного успеха) покрыт `npm run test:e2e`
+с замоканным GitHub API. Сетевые вызовы в тестах замоканы:
 живой round-trip требует настроенного OAuth App и exchange-прокси (см. выше).

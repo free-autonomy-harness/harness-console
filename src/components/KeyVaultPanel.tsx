@@ -101,7 +101,9 @@ export function KeyVaultPanel({ session }: KeyVaultPanelProps) {
     setResult({ phase: 'idle' });
     setReauthError(null);
     if (next.kind === 'rename') setToName(next.secretName);
-    if (next.kind === 'slots') {
+    if (next.kind === 'slots' && parseSlotCount(slotsDraft) === null) {
+      // Черновик не затираем: если оператор уже ввёл корректное количество,
+      // подтверждение должно показать именно его; иначе подставляем текущее.
       setSlotsDraft(snapshot === null || snapshot.slotCount === null ? '' : String(snapshot.slotCount));
     }
     setPending(next);
