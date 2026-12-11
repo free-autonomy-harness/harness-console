@@ -1,27 +1,60 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { APP_NAME, BASE_PATH, LIVE_URL } from '../config';
 import type { Session } from '../auth/types';
 import { useChronicle } from '../chronicle/useChronicle';
-import { permissionsFor } from '../permissions';
+import type { DashboardProjectResult, DashboardTask } from '../dashboard';
+import { CHRONICLE_URL, latestCompletedTasks, repositoryUrl } from '../dashboard';
+import { loadDashboard } from '../githubDashboard';
 
 interface ConsolePageProps {
   session: Session;
   onSignOut: () => void;
 }
 
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
 export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
   const { entries, add, remove } = useChronicle(session);
-  const permissions = permissionsFor(session);
   const [draft, setDraft] = useState('');
+  const [dashboard, setDashboard] = useState<DashboardProjectResult[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setDashboard(null);
+    setLoadError(null);
+    loadDashboard(session.accessToken, { signal: controller.signal })
+      .then((result) => {
+        if (active) setDashboard(result);
+      })
+      .catch((cause: unknown) => {
+        if (!active || (cause instanceof Error && cause.name === 'AbortError')) return;
+        setDashboard([]);
+        setLoadError('Не удалось загрузить дашборд. Локальная хроника по-прежнему доступна.');
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [session.accessToken]);
 
   const handleAdd = (): void => {
     if (add(draft)) setDraft('');
   };
 
+  const completed = latestCompletedTasks(dashboard ?? [], 6);
+
   return (
     <main className="console">
       <header className="console-header">
-        <h1>{APP_NAME}</h1>
+        <div>
+          <p className="eyebrow">Free Autonomy Harness</p>
+          <h1>{APP_NAME}</h1>
+        </div>
         <div className="user-box">
           {session.avatarUrl !== null && (
             <img
@@ -43,25 +76,76 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
         </div>
       </header>
 
-      <section className="permissions">
-        <h2>Права</h2>
-        <ul>
-          <li>
-            user id <code>{permissions.userId}</code> — к нему привязаны хроника и права
-          </li>
-          <li>
-            своя хроника: чтение {permissions.canReadChronicle ? 'да' : 'нет'}, правка{' '}
-            {permissions.canEditChronicle ? 'да' : 'нет'}
-          </li>
-          <li>чужие записи: недоступны</li>
-          <li>
-            scope сессии: <code>{session.scopes === '' ? 'не выдан' : session.scopes}</code>
-          </li>
-        </ul>
+      <section className="dashboard" aria-labelledby="dashboard-title" aria-busy={dashboard === null}>
+        <div className="dashboard-intro">
+          <div>
+            <p className="eyebrow">GitHub · только чтение</p>
+            <h2 id="dashboard-title">Проекты и задачи FAH</h2>
+            <p>Манифесты targets и задачи harness-core, загруженные через вашу OAuth-сессию.</p>
+          </div>
+          <a className="chronicle-site-link" href={CHRONICLE_URL} target="_blank" rel="noreferrer">
+            Сайт хроники ↗
+          </a>
+        </div>
+
+        {loadError !== null && <p className="dashboard-error" role="alert">{loadError}</p>}
+        {dashboard === null ? (
+          <p className="dashboard-loading" role="status">Загружаем проекты и задачи из GitHub…</p>
+        ) : (
+          <>
+            <section className="recent-card" aria-labelledby="recent-title">
+              <div className="section-heading">
+                <h3 id="recent-title">Последние выполненные задачи</h3>
+                <span>{completed.length}</span>
+              </div>
+              {completed.length === 0 ? (
+                <p className="empty-state">
+                  Выполненные задачи не найдены или данные harness-core сейчас недоступны.
+                </p>
+              ) : (
+                <ol className="recent-list">
+                  {completed.map((task) => (
+                    <li key={`${task.projectAlias}-${task.number}`}>
+                      <div className="recent-heading">
+                        <a href={task.issueUrl} target="_blank" rel="noreferrer">
+                          {task.projectAlias}#{task.number} — {task.title}
+                        </a>
+                        <time dateTime={task.closedAt ?? task.updatedAt}>
+                          {formatDate(task.closedAt ?? task.updatedAt)}
+                        </time>
+                      </div>
+                      <p className="task-summary">
+                        {task.summary ?? 'Финальный итог не опубликован или пока недоступен.'}
+                      </p>
+                      <div className="task-links">
+                        <a href={task.issueUrl} target="_blank" rel="noreferrer">Issue</a>
+                        {task.prUrl !== null && (
+                          <a href={task.prUrl} target="_blank" rel="noreferrer">
+                            PR #{task.prNumber}
+                          </a>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <div className="projects-grid">
+              {dashboard.map((result) => (
+                <ProjectCard key={result.alias} result={result} />
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
-      <section className="chronicle">
-        <h2>Личная хроника</h2>
+      <section className="chronicle local-chronicle">
+        <p className="eyebrow">Дополнительный локальный блок</p>
+        <h2>Локальная демо-хроника</h2>
+        <p className="local-note">
+          Это записи только текущего браузера, а не live-данные FAH. Основной дашборд находится выше.
+        </p>
         <div className="chronicle-form">
           <textarea
             value={draft}
@@ -80,7 +164,7 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
         </div>
         {entries.length === 0 ? (
           <p className="chronicle-empty">
-            Пока пусто. Записи хранятся в этом браузере и привязаны к user id {session.userId}.
+            Пока пусто. Записи привязаны к GitHub user id {session.userId}.
           </p>
         ) : (
           <ul className="chronicle-list">
@@ -106,4 +190,75 @@ export function ConsolePage({ session, onSignOut }: ConsolePageProps) {
       </footer>
     </main>
   );
+}
+
+function ProjectCard({ result }: { result: DashboardProjectResult }) {
+  const { alias, project, manifestError, issuesError, tasks } = result;
+  return (
+    <section className="project-card" aria-labelledby={`project-${alias}`}>
+      <div className="project-heading">
+        <div>
+          <h3 id={`project-${alias}`}>{project?.name ?? alias}</h3>
+          <code>target:{alias}</code>
+        </div>
+        <span className="task-count">{tasks.length}</span>
+      </div>
+
+      <div className="project-links">
+        {project !== null && (
+          <a href={repositoryUrl(project.repo)} target="_blank" rel="noreferrer">
+            {project.repo}
+          </a>
+        )}
+        {project?.liveUrl != null ? (
+          <a href={project.liveUrl} target="_blank" rel="noreferrer">Live ↗</a>
+        ) : (
+          <span>Live не настроен</span>
+        )}
+        <a href={project?.chronicleUrl ?? CHRONICLE_URL} target="_blank" rel="noreferrer">
+          Хроника ↗
+        </a>
+      </div>
+
+      {manifestError !== null && (
+        <p className="project-error" role="alert">Манифест: {manifestError}</p>
+      )}
+      {issuesError !== null ? (
+        <p className="project-error" role="alert">Задачи: {issuesError}</p>
+      ) : tasks.length === 0 ? (
+        <p className="empty-state">Нет задач с меткой target:{alias}.</p>
+      ) : (
+        <ul className="task-list">
+          {tasks.map((task) => (
+            <TaskRow key={task.number} task={task} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TaskRow({ task }: { task: DashboardTask }) {
+  return (
+    <li className="task-item">
+      <div className="task-heading">
+        <a href={task.issueUrl} target="_blank" rel="noreferrer">#{task.number}</a>
+        <span className={`task-state state-${task.state}`}>{task.state}</span>
+      </div>
+      <p className="task-title">{task.title}</p>
+      <div className="task-meta">
+        <time dateTime={task.updatedAt}>обновлено {formatDate(task.updatedAt)}</time>
+        {task.prUrl !== null && (
+          <a href={task.prUrl} target="_blank" rel="noreferrer">PR #{task.prNumber}</a>
+        )}
+      </div>
+      {task.detailsError !== null && (
+        <p className="task-detail-error">PR и итог недоступны: {task.detailsError}</p>
+      )}
+    </li>
+  );
+}
+
+function formatDate(value: string): string {
+  return dateFormatter.format(new Date(value));
 }
