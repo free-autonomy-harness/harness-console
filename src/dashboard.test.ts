@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import type { DashboardProjectResult, DashboardTask } from './dashboard';
+import {
+  CHRONICLE_URL,
+  extractTaskDetails,
+  issueCommentCount,
+  latestCompletedTasks,
+  mapIssuesForProject,
+  parseTargetManifest,
+  repositoryUrl,
+  taskState,
+} from './dashboard';
+
+function issue(
+  number: number,
+  labels: unknown,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    number,
+    title: `Task ${number}`,
+    state: 'open',
+    labels: Array.isArray(labels) ? labels.map((name) => ({ name })) : labels,
+    html_url: `https://github.com/free-autonomy-harness/harness-core/issues/${number}`,
+    updated_at: '2026-12-11T10:00:00Z',
+    closed_at: null,
+    comments: 0,
+    ...overrides,
+  };
+}
+
+describe('target manifest mapping', () => {
+  it('читает фактическую схему targets с nested deployment.url', () => {
+    const project = parseTargetManifest(
+      `# comment\nalias: fain\nrepo: free-autonomy-harness/harness-fain\nname: "Fain # live"\ndeployment:\n  kind: github-pages\n  url: https://free-autonomy-harness.github.io/harness-fain/\n  workflow_names:\n    - Deploy\n`,
+      'fain',
+    );
+    expect(project).toEqual({
+      alias: 'fain',
+      name: 'Fain # live',
+      repo: 'free-autonomy-harness/harness-fain',
+      liveUrl: 'https://free-autonomy-harness.github.io/harness-fain/',
+      chronicleUrl: CHRONICLE_URL,
+    });
+    expect(repositoryUrl(project.repo)).toBe(
+      'https://github.com/free-autonomy-harness/harness-fain',
+    );
+  });
+
+  it('поддерживает quoted scalar и явную chronicle_url, но не требует live', () => {
+    const project = parseTargetManifest(
+      "alias: 'core'\nrepo: free-autonomy-harness/harness-core\nchronicle_url: 'https://example.test/chronicle/#core'\n",
+    );
+    expect(project.liveUrl).toBeNull();
+    expect(project.name).toBe('core');
+    expect(project.chronicleUrl).toBe('https://example.test/chronicle/#core');
+  });
+
+  it.each([
+    ['missing alias', 'repo: owner/repo'],
+    ['missing repo', 'alias: fain'],
+    ['alias mismatch', 'alias: core\nrepo: owner/repo'],
+    ['invalid repo', 'alias: fain\nrepo: https://github.com/owner/repo'],
+    ['invalid URL', 'alias: fain\nrepo: owner/repo\ndeployment:\n  url: javascript:alert(1)'],
+    ['broken YAML', 'alias: "fain\nrepo: owner/repo'],
+    ['inline object', 'alias: fain\nrepo: owner/repo\ndeployment: {url: https://example.test}'],
+  ])('отклоняет malformed manifest: %s', (_name, source) => {
+    expect(() => parseTargetManifest(source, 'fain')).toThrow();
+  });
+});
+
+describe('issues → projects and states', () => {
+  it('распределяет только точные target labels и отфильтровывает PR/чужие/malformed', () => {
+    const payload = [
+      issue(60, ['target:fain', 'harness:done']),
+      issue(63, ['target:console', 'harness:active']),
+      issue(64, ['target:integrations']),
+      issue(65, ['target:other']),
+      issue(66, ['target:fain'], { pull_request: { url: 'https://api.github.com/pull/1' } }),
+      issue(67, [{ broken: true }, 'target:fain']),
+      issue(68, ['target:fain'], { title: '' }),
+      'not an issue',
+    ];
+    expect(mapIssuesForProject(payload, 'fain').map((task) => task.number)).toEqual([67, 60]);
+    expect(mapIssuesForProject(payload, 'console').map((task) => task.number)).toEqual([63]);
+    expect(mapIssuesForProject(payload, 'integrations').map((task) => task.number)).toEqual([64]);
+    expect(mapIssuesForProject(payload, 'core')).toEqual([]);
+  });
+
+  it('сохраняет issue link, updated_at и сортирует новые задачи первыми', () => {
+    const tasks = mapIssuesForProject(
+      [
+        issue(1, ['target:fain'], { updated_at: '2026-12-01T00:00:00Z' }),
+        issue(2, ['target:fain'], { updated_at: '2026-12-11T00:00:00Z' }),
+      ],
+      'fain',
+    );
+    expect(tasks.map((task) => task.number)).toEqual([2, 1]);
+    expect(tasks[0]).toMatchObject({
+      projectAlias: 'fain',
+      issueUrl: 'https://github.com/free-autonomy-harness/harness-core/issues/2',
+      updatedAt: '2026-12-11T00:00:00Z',
+      prUrl: null,
+    });
+  });
+
+  it('выводит все пять состояний из harness labels', () => {
+    const tasks = mapIssuesForProject(
+      [
+        issue(1, ['target:core', 'harness:task']),
+        issue(2, ['target:core', 'harness:active']),
+        issue(3, ['target:core', 'harness:done'], { state: 'closed' }),
+        issue(4, ['target:core', 'harness:failed']),
+        issue(5, ['target:core', 'harness:needs-approval']),
+        issue(6, ['target:core', 'harness:continue']),
+        issue(7, ['target:core', 'harness:blocked']),
+      ],
+      'core',
+    );
+    expect(Object.fromEntries(tasks.map((task) => [task.number, task.state]))).toEqual({
+      1: 'task',
+      2: 'active',
+      3: 'done',
+      4: 'failed',
+      5: 'needs-approval',
+      6: 'active',
+      7: 'failed',
+    });
+  });
+
+  it('применяет приоритет done и корректный closed fallback', () => {
+    expect(taskState(new Set(['harness:done', 'harness:failed']), 'closed')).toBe('done');
+    expect(taskState(new Set(['harness:needs-approval', 'harness:active']), 'open')).toBe(
+      'needs-approval',
+    );
+    expect(taskState(new Set(['harness:failed', 'harness:active']), 'open')).toBe('failed');
+    expect(taskState(new Set(['harness:task', 'harness:active']), 'open')).toBe('active');
+    expect(taskState(new Set(), 'closed')).toBe('done');
+    expect(taskState(new Set(), 'open')).toBe('task');
+  });
+
+  it('не роняет mapping на malformed labels/items, но отклоняет malformed payload', () => {
+    expect(mapIssuesForProject([issue(1, null), null, 42], 'fain')).toEqual([]);
+    expect(() => mapIssuesForProject({ items: [] }, 'fain')).toThrow('array');
+    expect(
+      mapIssuesForProject([issue(1, ['target:fain'], { updated_at: 'not-a-date' })], 'fain'),
+    ).toEqual([]);
+  });
+});
+
+describe('issue comments → PR and outcome', () => {
+  it('берёт итог из state JSON и PR из progress-комментария, поздний state выигрывает', () => {
+    const details = extractTaskDetails([
+      {
+        body: '## Harness: состояние итерации\n\n- Завершено: **нет — работа продолжается**\n\nСделано: промежуточный итог\n\n<!-- harness-state v1 -->\n```json\n{"iteration": 1, "finished": false, "summary": "Изучены OAuth-сессии", "next": "реализовать mapping"}\n```',
+      },
+      {
+        body: '## Harness: что происходит\n\n- ✅ **[Pull request](https://github.com/free-autonomy-harness/harness-console/pull/72)**: done — патч и проверки зелёные',
+      },
+      {
+        body: '## Harness: состояние итерации\n\n- Завершено: **да ✅**\n\nСделано: устаревшая строка\n\n<!-- harness-state v1 -->\n```json\n{"iteration": 2, "finished": true, "summary": "Live dashboard и ссылки", "next": ""}\n```',
+      },
+      { body: '<!-- harness-progress v1 -->\n```json\n{"pr": {"state": "done"}}\n```' },
+    ]);
+    expect(details).toEqual({
+      summary: 'Live dashboard и ссылки',
+      prUrl: 'https://github.com/free-autonomy-harness/harness-console/pull/72',
+      prNumber: 72,
+    });
+  });
+
+  it('fallback на строку «Сделано:» когда state JSON отсутствует или malformed', () => {
+    expect(
+      extractTaskDetails([
+        { body: '## Harness: состояние итерации\n\nСделано: Починили live feed\n\nСледующий шаг: —' },
+      ]).summary,
+    ).toBe('Починили live feed');
+    expect(
+      extractTaskDetails([
+        { body: '<!-- harness-state v1 -->\n```json\n{"summary": ' },
+        { body: 'Сделано: fallback итог' },
+      ]).summary,
+    ).toBe('fallback итог');
+    expect(
+      extractTaskDetails([{ body: '<!-- harness-state v1 -->\n```json\n{"summary": ""}\n```' }])
+        .summary,
+    ).toBeNull();
+  });
+
+  it('не выдумывает итог или PR при их отсутствии', () => {
+    expect(extractTaskDetails([{ body: 'Обычный комментарий' }, { body: null }, null])).toEqual({
+      summary: null,
+      prUrl: null,
+      prNumber: null,
+    });
+    expect(extractTaskDetails([]).summary).toBeNull();
+    expect(() => extractTaskDetails({ body: 'not an array' })).toThrow('array');
+  });
+
+  it('сортирует последние выполненные между проектами по closed_at/updated_at', () => {
+    const older = mapIssuesForProject(
+      [issue(60, ['target:fain', 'harness:done'], { closed_at: '2026-12-10T10:00:00Z' })],
+      'fain',
+    )[0]!;
+    const newer = mapIssuesForProject(
+      [
+        issue(62, ['target:integrations', 'harness:done'], {
+          state: 'closed',
+          closed_at: '2026-12-11T12:00:00Z',
+          updated_at: '2026-12-11T12:00:00Z',
+        }),
+      ],
+      'integrations',
+    )[0]!;
+    const open = mapIssuesForProject([issue(63, ['target:console'])], 'console')[0]!;
+    const results = [
+      projectResult('fain', [older]),
+      projectResult('integrations', [newer]),
+      projectResult('console', [open]),
+    ];
+    expect(latestCompletedTasks(results, 1)).toEqual([newer]);
+    expect(latestCompletedTasks(results).map((task) => task.number)).toEqual([62, 60]);
+    expect(latestCompletedTasks(results, 0)).toEqual([]);
+  });
+});
+
+describe('comment counts', () => {
+  it('пропускает запрос деталей для issue без комментариев', () => {
+    expect(issueCommentCount([issue(1, [], { comments: 0 })], 1)).toBe(0);
+    expect(issueCommentCount([issue(2, [], { comments: 3.8 })], 2)).toBe(3);
+    expect(issueCommentCount(null, 2)).toBe(0);
+  });
+});
+
+function projectResult(
+  alias: DashboardProjectResult['alias'],
+  tasks: DashboardTask[],
+): DashboardProjectResult {
+  return { alias, project: null, manifestError: null, issuesError: null, tasks };
+}

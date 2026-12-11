@@ -20,6 +20,34 @@ npm run preview         # vite preview (учитывает base path)
 Браузерный smoke против `vite preview` выполняется внешним verifier-ом
 харнеса (`@playwright/test` есть в devDependencies).
 
+## Live-дашборд FAH
+
+После OAuth основным содержимым консоли является дашборд проектов и задач, а не
+локальная демо-хроника. Клиент выполняет только GET-запросы к GitHub REST с
+access token текущей сессии в `Authorization` header:
+
+- `GET /repos/free-autonomy-harness/harness-core/contents/targets/<alias>.yml`
+  для `fain`, `console`, `integrations`, `core`; из манифеста читаются `alias`,
+  `repo`, опциональные `name`, `deployment.url` и `chronicle_url`;
+- `GET /repos/free-autonomy-harness/harness-core/issues?state=all&labels=target:<alias>`
+  с пагинацией; pull request'ы из смешанного issues API отфильтровываются;
+- `GET /repos/free-autonomy-harness/harness-core/issues/<number>/comments` для
+  связанных PR (progress-комментарий) и итога задачи: state-комментарий
+  harness (`<!-- harness-state v1 -->` с JSON `summary`, fallback на строку
+  «Сделано: …»).
+
+Состояния выводятся из `harness:task`, `harness:active`/`harness:continue`,
+`harness:done`, `harness:failed`/`harness:blocked` и
+`harness:needs-approval`. Верхняя карточка объединяет последние `done` между
+проектами. Отдельная ссылка ведёт на
+https://free-autonomy-harness.github.io/harness-chronicle/.
+
+Ошибка манифеста, issues или comments изолируется в соответствующей карточке:
+остальные проекты и локальная хроника продолжают работать. Ответы 401/403/404,
+сетевые сбои, пустые и malformed payload имеют явный error/empty state; сессия
+при ошибке API не удаляется автоматически. Live-ссылка показывается только если
+она действительно задана в target-манифесте.
+
 ## Вход через GitHub OAuth
 
 Вход без паролей: authorization code flow GitHub, без локальных аккаунтов.
