@@ -15,16 +15,28 @@ npm test                # vitest run (однократный прогон)
 npm run test:coverage   # vitest run --coverage (провайдер @vitest/coverage-v8)
 npm run build           # production-сборка в dist/
 npm run preview         # vite preview (учитывает base path)
+npm run test:e2e        # Playwright-smoke против vite preview (base /harness-console/)
 ```
 
-Браузерный smoke против `vite preview` выполняется внешним verifier-ом
-харнеса (`@playwright/test` есть в devDependencies).
+Браузерный smoke (`app.browser.e2e.ts`, `@playwright/test` в devDependencies)
+проверяет: логин-страницу без ошибок консоли, отрисовку операторского блока
+при замоканном GitHub API (слоты «задан/не задан»), полный цикл оператора —
+добавление, ротацию, переименование (PUT нового имени + DELETE старого),
+удаление и изменение количества слотов `HARNESS_KEY_SLOTS` — с перечитыванием
+статуса «задан/не задан» после каждой операции и без утечки значения ключа
+в DOM/localStorage/audit-запрос, отказ при 403 (без ложного успеха) и скрытие
+блока для не-оператора. GitHub API подменяется маршрутами Playwright, реальные
+записи не выполняются. Нужны браузер Playwright (или
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome`) и `npm run build`.
+Дополнительно внешний verifier харнеса выполняет свой browser smoke против
+деплоя.
 
 ## Live-дашборд FAH
 
 После OAuth основным содержимым консоли является дашборд проектов и задач, а не
-локальная демо-хроника. Клиент выполняет только GET-запросы к GitHub REST с
-access token текущей сессии в `Authorization` header:
+локальная демо-хроника. Дашборд выполняет только GET-запросы к GitHub REST с
+access token текущей сессии в `Authorization` header (отдельный операторский
+блок ключей описан ниже и использует запись):
 
 - `GET /repos/free-autonomy-harness/harness-core/contents/targets/<alias>.yml`
   для `fain`, `console`, `integrations`, `core`; из манифеста читаются `alias`,
@@ -73,6 +85,45 @@ automation.
 
 Полный цикл (живое создание репозитория харнесом и browser verify) — отдельная
 задача; здесь проверяется только постановка задачи харнесу.
+
+## Операторский блок: ключи провайдера (только для admin)
+
+На дашборде есть блок «Ключи провайдера» для репозитория
+`free-autonomy-harness/harness-core` (константы в `src/config.ts`). Обычным
+пользователям блок не показывается; показывается только после подтверждения
+GitHub, что у сессии есть admin-доступ к репозиторию (`GET /repos/...`,
+`permissions.admin`), плюс необязательный allowlist логинов
+`KEY_OPERATOR_LOGINS` в `src/config.ts`. Окончательное enforcement — на
+стороне GitHub; клиентское гейтирование — только косметика.
+
+Что делает блок:
+
+- Показывает слоты секретов `N`VIDIA_API_KEY_1..N (имя собирается в рантайме,
+  поэтому статический guard не видит полный литерал), статус «задан/не задан» и
+  время обновления (`GET /repos/.../actions/secrets`, значения секретов API
+  не отдаёт, поэтому маска не показывается), плюс переменную
+  `HARNESS_KEY_SLOTS` (`GET /repos/.../actions/variables/HARNESS_KEY_SLOTS`).
+- Добавление, ротация, переименование, удаление ключа и изменение количества
+  слотов — через GitHub Actions secrets/variables API тем же OAuth-токеном
+  пользователя. Значение вводится в поле без записи в state/localStorage и
+  шифруется sealed box (libsodium, `crypto_box_seal`) публичным ключом
+  репозитория (`GET .../actions/secrets/public-key`) перед отправкой
+  (`PUT .../actions/secrets/<name>`). Открытый текст никуда, кроме libsodium
+  в памяти, не попадает; поле очищается до отправки запроса.
+- Переименование: GitHub не умеет переименовывать секреты — создаётся новый
+  секрет и удаляется старый; если удаление не удалось, результат помечается
+  как частичный, а не как успех.
+- Перед записью показывается, что изменится (репозиторий, действие, слот,
+  actor); само значение в подтверждение не входит. После записи создаётся
+  audit-комментарий в дневнике (`POST /repos/.../issues/15/comments`) с
+  действием, репозиторием, слотом, временем и actor — без значений. Если
+  audit не создался, изменение считается применённым, а UI предлагает
+  повторить audit.
+- При ответе 403 блок сообщает, какой scope/право нужен (классический scope
+  `repo` либо fine-grained токен с Secrets: write и Variables: write) и не
+  делает вид, что запись удалась. Обычная сессия входа запрашивает только
+  `read:user public_repo`, поэтому оператору показывается кнопка повторного
+  входа с `repo` («Войти с правами оператора»).
 
 ## Вход через GitHub OAuth
 
@@ -169,5 +220,12 @@ authorize URL без секретов, отказ при поддельном `s
 хроники между user id и права гостя, а также создание create_repo-задачи:
 валидацию имени/template/описания, детерминированный текст issue без labels,
 ошибки GitHub (403/422/duplicate/HARNESS_AUTOCREATE_REPOS/clarify) без ложного
-success, malformed 2xx и сетевые сбои. Сетевые вызовы в тестах замоканы:
+success, malformed 2xx и сетевые сбои. Операторский блок ключей покрыт тестами:
+состояния слотов (задан/нет), маскирование, sealed-box roundtrip,
+add/rotate/rename/delete/HARNESS_KEY_SLOTS, 403 без ложного успеха и audit,
+частичный rename, audit-комментарий без значений. Сквозной браузерный сценарий
+(логин → панель → полный цикл оператора: add/rotate/rename/delete/слоты с
+перечитыванием статуса «задан/не задан», sealed-box запись без утечки значения
+в DOM/localStorage/audit; 403 без ложного успеха) покрыт `npm run test:e2e`
+с замоканным GitHub API. Сетевые вызовы в тестах замоканы:
 живой round-trip требует настроенного OAuth App и exchange-прокси (см. выше).

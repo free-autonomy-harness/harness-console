@@ -375,6 +375,151 @@ textarea {
   opacity: 0.75;
 }
 
+.key-vault {
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 0.75rem;
+  background: rgba(127, 127, 127, 0.055);
+  padding: 1rem 1.2rem;
+}
+
+.key-vault h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.key-vault-note {
+  margin: 0.35rem 0 1rem;
+  font-size: 0.9rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.key-slot-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.key-slot-table th,
+.key-slot-table td {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+  vertical-align: baseline;
+}
+
+.key-slot-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+}
+
+.key-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.key-slot-status {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid rgba(127, 127, 127, 0.4);
+  border-radius: 1rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.key-slot-status.is-set {
+  color: #18794e;
+  border-color: #48a078;
+}
+
+.key-slot-status.is-unset {
+  opacity: 0.7;
+}
+
+.key-slots-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.key-slots-count label {
+  margin: 0;
+  min-width: min(16rem, 100%);
+}
+
+.key-slots-count .btn {
+  margin-bottom: 0.05rem;
+}
+
+.key-action-confirm {
+  margin-top: 1rem;
+  padding: 0.9rem;
+  border: 1px dashed rgba(127, 127, 127, 0.55);
+  border-radius: 0.6rem;
+}
+
+.key-action-confirm h4 {
+  margin: 0 0 0.5rem;
+}
+
+.key-action-confirm ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.key-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.key-vault-steps {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+}
+
+.key-vault-partial {
+  border-color: #c98226;
+}
+
+.key-vault-audit-warning {
+  margin-top: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid #c98226;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.key-vault-audit-warning p {
+  margin: 0 0 0.5rem;
+}
+
+@media (max-width: 50rem) {
+  .key-slot-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .key-slot-status.is-set {
+    color: #7ee2ae;
+  }
+
+  .key-vault-partial,
+  .key-vault-audit-warning {
+    border-color: #f2bd72;
+  }
+}
+
 .section-heading,
 .project-heading,
 .recent-heading,
